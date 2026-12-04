@@ -89,7 +89,9 @@ For detailed documentation, see [Solweig-GPU Documentation](https://solweig-gpu.
 - SVF: Single-band raster
 - Other outputs: Multi-band raster (e.g., 24 bands for hourly results)
 
-If you need outputs in a different folder, set `base_path` to that directory and pass **complete paths** for the rasters: `building_dsm_filename`, `dem_filename`, `trees_filename`, and `landcover_filename` (optional).
+If you need outputs in a different folder, set `base_path` to that directory and pass **complete paths** for the rasters: `building_dsm_filename`, `dem_filename`, `trees_filename`, and the optional `landcover_filename`, `albedo_filename` and `baseline_albedo_filename`.
+
+An optional albedo raster (`albedo_filename`, fractions 0–1, any grid) replaces the ground albedo; `albedo_walls` (0.2) and `albedo_ground` (0.15) set the defaults; a baseline albedo raster adds the cool-roof air-temperature cut. See [Input Data – Albedo](docs/input_data.md#albedo-optional).
 
 ![UTCI for New Delhi](https://raw.githubusercontent.com/nvnsudharsan/solweig-gpu/main/UTCI_New_Delhi.jpeg)  
 *UTCI for New Delhi, India, generated using SOLWEIG-GPU and visualized with ArcGIS Online.*
@@ -215,6 +217,7 @@ preprocess(
     trees_filename="Trees.tif",
     landcover_filename="Landuse.tif",        # Use None if land cover is not used
     windcoeff_folder="/path/to/solweig/input", # Use None if wind coefficients are not used
+    albedo_filename=None,                    # Optional ground albedo raster (fractions 0-1)
     tile_size=400,
     overlap=0,
     use_own_met=False,

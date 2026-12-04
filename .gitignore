@@ -14,3 +14,12 @@ docs/_build/
 
 # Files staged for deletion (review and delete this folder manually)
 _to_delete/
+
+# Pipeline inputs and outputs (config.toml: base_path = "data/mumbai/")
+/data/
+
+.*
+!.github
+!.gitignore
+!.coveragerc
+!.readthedocs.yml

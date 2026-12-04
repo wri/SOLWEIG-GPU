@@ -59,6 +59,13 @@ def main():
     parser.add_argument('--dem', default='DEM.tif', help='DEM raster filename')
     parser.add_argument('--trees', default='Trees.tif', help='Trees raster filename')
     parser.add_argument('--landcover', default=None, help='Landcover raster filename (optional)')
+    parser.add_argument('--albedo', default=None,
+                        help='Ground albedo raster filename, fractions 0-1 (optional; replaces land-cover/default ground albedo)')
+    parser.add_argument('--baseline_albedo', default=None,
+                        help='Baseline albedo raster filename for cool-roof scenarios (optional; requires --albedo)')
+    parser.add_argument('--albedo_walls', type=float, default=0.2, help='Wall albedo (0-1)')
+    parser.add_argument('--albedo_ground', type=float, default=0.15,
+                        help='Ground albedo (0-1) used where there is neither land cover nor an albedo raster')
 
     # Tiling config
     parser.add_argument('--tile_size', type=int, default=3600, help='Tile size in pixels (e.g., 100–4000)')
@@ -94,6 +101,8 @@ def main():
     parser.add_argument('--save_wbgt', type=str2bool, default=False, help='Save wet bulb globe temperature output')
     parser.add_argument('--save_ta', type=str2bool, default=False, help='Save diagnostic air temperature output')
     parser.add_argument('--save_wind', type=str2bool, default=False, help='Save diagnostic wind speed output')
+    parser.add_argument('--clip_buildings', type=str2bool, default=True,
+                        help='Set building footprints (Building DSM - DEM >= 2 m) to NaN in the UTCI and Shadow outputs')
 
     args = parser.parse_args()
 
@@ -148,4 +157,9 @@ def main():
         save_wbgt=args.save_wbgt,
         save_ta=args.save_ta,
         save_wind=args.save_wind,
+        clip_buildings=args.clip_buildings,
+        albedo_filename=args.albedo,
+        baseline_albedo_filename=args.baseline_albedo,
+        albedo_walls=args.albedo_walls,
+        albedo_ground=args.albedo_ground,
     )

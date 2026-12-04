@@ -48,6 +48,9 @@ setup(
             "pytest",
             "pytest-cov",
         ],
+        "download": [
+            "cdsapi",
+        ],
     },
     license="GPL-3.0-only",
     classifiers=[
@@ -62,6 +65,7 @@ setup(
         'console_scripts': [
             'solweig_gpu=solweig_gpu.cli:main',
             'thermal_comfort=solweig_gpu.cli:main',
+            'solweig_download_era5=solweig_gpu.download_era5:main',
         ],
     },
 )

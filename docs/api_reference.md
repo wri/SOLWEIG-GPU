@@ -45,6 +45,12 @@ thermal_comfort(
     save_wbgt=False,
     save_ta=False,
     save_wind=False,
+    clip_buildings=True,
+    albedo_filename=None,
+    baseline_albedo_filename=None,
+    albedo_walls=0.2,
+    albedo_ground=0.15,
+    tree_transmissivity_pct=None
 )
 ```
 
@@ -55,7 +61,7 @@ thermal_comfort(
 -   `building_dsm_filename` (str): Path or filename of the Building DSM raster (relative to `base_path`, or a complete path). Defaults to `'Building_DSM.tif'`.
 -   `dem_filename` (str): Path or filename of the DEM raster. Defaults to `'DEM.tif'`.
 -   `trees_filename` (str): Path or filename of the Tree DSM raster. Defaults to `'Trees.tif'`.
--   `landcover_filename` (str, optional): Path or filename of the land cover raster. Defaults to `None`.
+-   `landcover_filename` (str, optional): Path or filename of the land cover raster, in SOLWEIG codes (1 paved, 2 buildings, 5 grass, 6 bare soil, 7 water) and on the Building DSM grid. Convert OpenUrban land cover first with `python -m solweig_gpu.landcover`. Defaults to `None`. See [Input Data – Land Cover](input_data.md#land-cover-optional).
 -   `ERA_5_z0_find` (bool): If `True`, SOLWEIG-GPU calls `build_wind_ext_coeff()` before preprocessing to compute directional wind-extension coefficients, and expects the ERA5 file `data_stream-oper_stepType-instant.nc` (containing forecast surface roughness, `fsr`) to be present in `data_folder`. If the file is not found, a warning is printed and the run continues without wind coefficients. Set `False` to skip wind coefficients. Defaults to `True`.
 -   `tile_size` (int): The size of the tiles in pixels. Defaults to `3600`.
 -   `overlap` (int): The overlap between tiles in pixels (used for shadow transfer between neighboring tiles). Defaults to `20`.
@@ -76,6 +82,12 @@ thermal_comfort(
 -   `save_wbgt` (bool, optional): Whether to save the Wet Bulb Globe Temperature (WBGT) output. Defaults to `False`.
 -   `save_ta` (bool, optional): Whether to save the diagnostic air temperature field. Defaults to `False`.
 -   `save_wind` (bool, optional): Whether to save the diagnostic wind speed field. Defaults to `False`.
+-   `clip_buildings` (bool, optional): Whether to set building footprints (Building DSM − DEM ≥ 2 m) to NaN in the UTCI and Shadow outputs. `False` keeps the rooftop values. Defaults to `True`. See [Outputs – Building clipping](outputs.md#building-clipping).
+-   `albedo_filename` (str, optional): Path or filename of a ground albedo raster (fractions 0–1, any grid). It replaces the land-cover or default ground albedo. Defaults to `None`. See [Input Data – Albedo](input_data.md#albedo-optional).
+-   `baseline_albedo_filename` (str, optional): Path or filename of the baseline albedo raster for cool-roof scenarios; requires `albedo_filename`. The forcing air temperature is lowered by 6 × (mean albedo increase) °C at 12:00 local time, less until 18:00, and not at all outside 12:00–18:00. Defaults to `None`.
+-   `albedo_walls` (float, optional): Wall albedo (0–1). Defaults to `0.2`.
+-   `albedo_ground` (float, optional): Ground albedo (0–1) used where there is neither land cover nor an albedo raster. Defaults to `0.15`.
+-   `tree_transmissivity_pct` (float, optional): Percent (0–100) of the light, direct sun and diffuse sky light, that gets through tree canopies on every date, e.g. `3` for trees in leaf all year as in tropical cities. `None` (default) uses a temperate deciduous season: 3% on day of year 98–299, and outside it 50% of the direct sun (3% of the diffuse light). See [Outputs – Tree Transmissivity Tag](outputs.md#tree-transmissivity-tag).
 
 UTCI is always computed and saved.
 
@@ -160,16 +172,20 @@ preprocess_dir = preprocess(
     own_met_file="/path/to/met.txt",
     preprocess_dir=None,       # optional; default is base_path/processed_inputs
     use_uhi=True,              # ERA5 only: write diagnostic UHII into metfiles
+    albedo_filename=None,      # optional ground albedo raster (0-1)
+    baseline_albedo_filename=None,  # optional; enables the cool-roof air-temperature cut
 )
 ```
 
 **Returns:** Path to the preprocessing directory (string).
 
-**Parameters:** Same as the corresponding part of `thermal_comfort` (base_path, selected_date_str, raster filenames, tile_size, overlap, met options), plus:
+**Parameters:** Same as the corresponding part of `thermal_comfort` (base_path, selected_date_str, raster filenames including `albedo_filename` and `baseline_albedo_filename`, tile_size, overlap, met options), plus:
 
 -   `windcoeff_folder` (str, optional): Wind coefficient input. Can be `None` (do not use wind coefficients), a folder containing `WindCoeff_dir*.tif`, a glob pattern such as `"WindCoeff_dir*.tif"`, or a single legacy wind coefficient raster. Relative paths are resolved against `base_path`. Generate the directional rasters with `build_wind_ext_coeff()`.
 -   `use_uhi` (bool): If `True`, use UHI-aware ERA5 processing and write `UHI_CYCLE`/`uhii` into the generated metfiles; if `False`, write `uhii = 0.0`. Defaults to `True`.
 -   `preprocess_dir` (str, optional): Overrides the default output directory `{base_path}/processed_inputs`.
+
+The albedo raster is resampled onto the Building DSM grid if needed and tiled into `{preprocess_dir}/Albedo/`; with a baseline, the air-temperature cut is recorded in `{preprocess_dir}/Albedo/air_temp_cut.json`. Without `albedo_filename`, an `Albedo/` folder left by an earlier run is removed.
 
 ---
 
@@ -237,6 +253,12 @@ run_utci_tiles(
     save_wbgt=False,
     save_ta=False,
     save_wind=False,
+    clip_buildings=True,
+    overwrite=False,
+    albedo_walls=0.2,
+    albedo_ground=0.15,
+    air_temp_cut=None,
+    tree_transmissivity_pct=None,
 )
 ```
 
@@ -246,7 +268,9 @@ run_utci_tiles(
 -   `preprocess_dir` (str): Path returned by `preprocess()`.
 -   `selected_date_str` (str): Simulation date `YYYY-MM-DD`.
 -   `tile_keys` (list, optional): If `None`, process all tiles. If a list (e.g. `["0_0", "1000_0"]`), process only those tile keys.
--   `save_tmrt`, `save_svf`, `save_kup`, `save_kdown`, `save_lup`, `save_ldown`, `save_shadow`, `save_wbgt`, `save_ta`, `save_wind`: Same as in `thermal_comfort()`.
+-   `save_tmrt`, `save_svf`, `save_kup`, `save_kdown`, `save_lup`, `save_ldown`, `save_shadow`, `save_wbgt`, `save_ta`, `save_wind`, `clip_buildings`, `albedo_walls`, `albedo_ground`, `tree_transmissivity_pct`: Same as in `thermal_comfort()`. The albedo raster, if any, is picked up from `{preprocess_dir}/Albedo/`.
+-   `overwrite` (bool, optional): If `False` (default), skip tiles whose requested outputs already exist, so an interrupted run resumes. A tile whose UTCI or Shadow was written with a different `clip_buildings` or `tree_transmissivity_pct` setting (or before the latter was recorded), or whose UTCI was written with different albedo settings, is recomputed. `True` recomputes every tile.
+-   `air_temp_cut` (float, optional): Cool-roof air-temperature cut at 12:00 local time, in °C. `None` (default) uses the cut `preprocess()` derived from `baseline_albedo_filename`, or no cut if there was none.
 
 If directional wind coefficients were provided during preprocessing, the model selects the nearest 30° wind coefficient raster for each timestep based on the wind direction (`Wd`) column of the metfile.
 
