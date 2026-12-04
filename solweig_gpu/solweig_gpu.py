@@ -293,7 +293,9 @@ def calculate_svf(base_path: str, patch_option: int = 2, overwrite: bool = False
     import torch
     from tqdm import tqdm
 
-    from .shadow import svf_calculator
+    from .device import empty_cache, get_device
+
+    from .shadow import is_current_svf_cache, svf_calculator
 
     building_dsm_dir = os.path.join(base_path, "Building_DSM")
     dem_dir = os.path.join(base_path, "DEM")
@@ -369,7 +371,7 @@ def calculate_svf(base_path: str, patch_option: int = 2, overwrite: bool = False
             not overwrite
             and os.path.exists(expected_tif)
             and os.path.exists(expected_zip)
-            and os.path.exists(expected_npz)
+            and is_current_svf_cache(expected_npz)
         ):
             continue
 
@@ -379,8 +381,7 @@ def calculate_svf(base_path: str, patch_option: int = 2, overwrite: bool = False
         # Do not keep GPU tensors in memory after each tile.
         del svf_results
 
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        empty_cache()
 
     print("[INFO] Standalone SVF calculation complete.")
 
@@ -399,6 +400,7 @@ def run_utci_tiles(
     save_wbgt: bool = False,
     save_ta: bool = False,
     save_wind: bool = False,
+    band_interleave: bool = False,
 ) -> None:
     """
     Run UTCI (and optional outputs) for tiles in the preprocessing directory.
@@ -415,10 +417,15 @@ def run_utci_tiles(
             Which outputs to save (UTCI is always saved).
         save_ta: Save diagnostic Ta field.
         save_wind: Save diagnostic wind field.
-    """
+    
+
+        band_interleave:
+            Band-interleaved, tiled, compressed output GeoTIFFs (fast per-hour reads);
+            default False keeps GDAL's default layout."""
     import os
     import numpy as np
     import torch
+    from .device import empty_cache, get_device
     from .utci_process import compute_utci, map_files_by_key, map_windcoeff_files_by_key
 
     base_output_path = os.path.join(base_path, "output_folder")
@@ -493,8 +500,9 @@ def run_utci_tiles(
             save_wbgt=save_wbgt,
             save_ta=save_ta,
             save_wind=save_wind,
+            band_interleave=band_interleave,
         )
-        torch.cuda.empty_cache()
+        empty_cache()
 
 
 def thermal_comfort(
@@ -524,6 +532,7 @@ def thermal_comfort(
     save_wbgt=False,
     save_ta=False,
     save_wind=False,
+    band_interleave=False,
 ):
     """
     Main function to compute urban thermal comfort using the SOLWEIG-GPU model.
@@ -629,6 +638,12 @@ def thermal_comfort(
         save_wind:
             Save diagnostic wind speed field.
 
+        band_interleave:
+            Write the output GeoTIFFs band-interleaved, tiled and losslessly compressed
+            (ZSTD or DEFLATE). Reading one time step of a tile then touches only that
+            band, which makes hour-by-hour mosaics of many tiles much faster; files are
+            about half the size. Default False keeps GDAL's default layout.
+
     Returns:
         None
     """
@@ -682,4 +697,5 @@ def thermal_comfort(
         save_wbgt=save_wbgt,
         save_ta=save_ta,
         save_wind=save_wind,
+        band_interleave=band_interleave,
     )
